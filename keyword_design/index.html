@@ -51,6 +51,11 @@
   </button>
 
   <div class="toolbar toolbar-panel" id="sheet-toolbar" aria-label="シート操作" aria-hidden="true">
+    <div class="toolbar-head">
+      <span class="toolbar-head-label">シート操作</span>
+      <span class="toolbar-head-current" id="toolbar-current"></span>
+      <button type="button" class="button button-soft toolbar-collapse" id="toolbar-collapse" aria-expanded="true" aria-controls="sheet-toolbar">折りたたむ ▲</button>
+    </div>
     <div class="character-manager">
       <label class="character-select-label" for="sheet-select">保存済みシート</label>
       <select id="sheet-select" aria-label="編集するシートを選択"></select>
@@ -141,6 +146,7 @@
   "use strict";
   const STORAGE_KEY = "keywordDesignSheet.multi.v1";
   const MAX_GROUPS = 50;
+  const COLLAPSE_KEY = "keywordDesignSheet.toolbarCollapsed";
   const GUIDELINE_CONTENT = 400;
   const list = document.getElementById("keyword-list");
   const template = document.getElementById("keyword-template");
@@ -155,6 +161,9 @@
   const limitNote = document.getElementById("group-limit-note");
   const toolbarToggle = document.getElementById("toolbar-toggle");
   const toolbarPanel = document.getElementById("sheet-toolbar");
+  const toolbarCollapse = document.getElementById("toolbar-collapse");
+  const toolbarCurrent = document.getElementById("toolbar-current");
+  const desktopQuery = window.matchMedia("(min-width: 721px)");
   let store = { activeId: null, sheets: [] };
   let activeId = null;
   let switching = false;
@@ -168,14 +177,34 @@
 
 const toolbarToggleIcon = toolbarToggle.querySelector(".toolbar-toggle-icon");
 
+// デスクトップでは常時表示なので aria-hidden を付けない
+function syncToolbarAria() {
+  const hidden = !desktopQuery.matches && !toolbarPanel.classList.contains("is-open");
+  toolbarPanel.setAttribute("aria-hidden", String(hidden));
+}
 function setToolbarOpen(open) {
   toolbarPanel.classList.toggle("is-open", open);
-  toolbarPanel.setAttribute("aria-hidden", String(!open));
+  syncToolbarAria();
   toolbarToggle.setAttribute("aria-expanded", String(open));
   toolbarToggle.setAttribute("aria-label", open ? "シート操作を閉じる" : "シート操作を開く");
   toolbarToggleIcon.textContent = open ? "×" : "↗";
 }
 toolbarToggle.addEventListener("click", () => setToolbarOpen(!toolbarPanel.classList.contains("is-open")));
+if (desktopQuery.addEventListener) desktopQuery.addEventListener("change", syncToolbarAria);
+else if (desktopQuery.addListener) desktopQuery.addListener(syncToolbarAria);
+syncToolbarAria();
+
+// デスクトップ：フロートのまま折りたたみ（状態はブラウザに記憶）
+function setToolbarCollapsed(collapsed, remember) {
+  toolbarPanel.classList.toggle("is-collapsed", collapsed);
+  toolbarCollapse.setAttribute("aria-expanded", String(!collapsed));
+  toolbarCollapse.textContent = collapsed ? "操作を開く ▼" : "折りたたむ ▲";
+  if (remember) {
+    try { localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0"); } catch (e) { /* 保存できなくても動作は継続 */ }
+  }
+}
+toolbarCollapse.addEventListener("click", () => setToolbarCollapsed(!toolbarPanel.classList.contains("is-collapsed"), true));
+try { setToolbarCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1", false); } catch (e) { /* noop */ }
 document.addEventListener("keydown", e => { if (e.key === "Escape") setToolbarOpen(false); });
 document.addEventListener("click", e => {
   if (!toolbarPanel.classList.contains("is-open")) return;
@@ -274,6 +303,8 @@ document.addEventListener("click", e => {
       select.appendChild(option);
     });
     if (activeId) select.value = activeId;
+    const active = currentSheet();
+    toolbarCurrent.textContent = active ? sheetName(active) : "";
     sheetCount.textContent = store.sheets.length + " 件保存中";
   }
   function persist() {
