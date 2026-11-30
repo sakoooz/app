@@ -27,6 +27,12 @@
     </button>
 
     <div class="toolbar toolbar-panel" id="sheet-toolbar" aria-label="シート操作" aria-hidden="true">
+      <div class="toolbar-head">
+        <span class="toolbar-head-label">タイトル操作</span>
+        <span class="toolbar-head-current" id="toolbar-current"></span>
+        <button type="button" class="button button-soft toolbar-collapse" id="toolbar-collapse"
+          aria-expanded="true" aria-controls="sheet-toolbar">折りたたむ ▲</button>
+      </div>
       <div class="character-manager" aria-label="タイトル管理"><label class="character-select-label" for="character-select">保存済みタイトル</label><select id="character-select" aria-label="編集するタイトルを選択"></select><span id="character-count" class="character-count"></span></div>
       <div class="toolbar-status" id="save-status" aria-live="polite">このブラウザに自動保存します</div>
       <div class="toolbar-actions">
@@ -80,6 +86,17 @@
           <h2 id="avoid-heading">避けたい傾向</h2>
         </div>
         <label class="field"><span class="field-label">避けたい言動・解釈・展開</span><textarea data-field="avoid" rows="5" placeholder="キャラクターにさせたくないこと、解釈違いにつながる要素など"></textarea></label>
+      </section>
+
+      <!-- 12 開始設定（最大5個を1つの大きなボックスにまとめる） -->
+      <section class="panel starts-panel" aria-labelledby="starts-heading">
+        <div class="section-heading">
+          <span class="section-number">12</span>
+          <h2 id="starts-heading">開始設定</h2>
+          <span class="starts-count" id="starts-count" aria-live="polite">1 / 5</span>
+        </div>
+        <div class="starts-list" id="starts-list"></div>
+        <button type="button" class="add-start" id="add-start">＋ 開始設定を追加</button>
       </section>
     </main>
 
@@ -217,6 +234,17 @@
     </details>
   </template>
 
+  <template id="start-template">
+    <div class="start-item">
+      <div class="start-item-head">
+        <span class="start-badge" data-role="start-badge">1</span>
+        <input data-sfield="label" type="text" aria-label="開始設定のタイトル" placeholder="開始設定のタイトル（例：放課後の教室で再会）">
+        <button type="button" class="start-delete" data-role="start-delete">削除</button>
+      </div>
+      <label class="field"><span class="field-label">内容</span><textarea data-sfield="body" rows="5" placeholder="冒頭のシチュエーション、最初のセリフ、導入文など"></textarea></label>
+    </div>
+  </template>
+
   <script>
 /* 恋愛チャット設計シート専用スクリプト：タイトル（作品）ごとに複数キャラクターを保存 */
 (() => {
@@ -226,6 +254,8 @@
   const OLD_KEY_V2 = "renaiCharacterDesignSheet.multi.v2"; // 旧：キャラクター単位の保存
   const OLD_KEY_V1 = "renaiCharacterDesignSheet.v1";
   const VERSION = 3;
+  const MAX_STARTS = 5;
+  const COLLAPSE_KEY = "renaiChatDesignSheet.toolbarCollapsed";
 
   /* ---------- 要素 ---------- */
   const $ = (id) => document.getElementById(id);
@@ -240,16 +270,45 @@
   const characterList = $("character-list");
   const characterTemplate = $("character-template");
   const plotFields = Array.from(document.querySelectorAll("[data-field]"));
+  const startList = $("starts-list");
+  const startTemplate = $("start-template");
+  const startsCount = $("starts-count");
+  const addStartButton = $("add-start");
+  const toolbarCollapse = $("toolbar-collapse");
+  const toolbarCurrent = $("toolbar-current");
+  const desktopQuery = window.matchMedia("(min-width: 721px)");
 
   /* ---------- ツールバー開閉 ---------- */
+  // デスクトップでは常時表示なので aria-hidden を付けない
+  function syncToolbarAria() {
+    const hidden = !desktopQuery.matches && !toolbarPanel.classList.contains("is-open");
+    toolbarPanel.setAttribute("aria-hidden", String(hidden));
+  }
   function setToolbarOpen(open) {
     toolbarPanel.classList.toggle("is-open", open);
-    toolbarPanel.setAttribute("aria-hidden", String(!open));
+    syncToolbarAria();
     toolbarToggle.setAttribute("aria-expanded", String(open));
     toolbarToggle.setAttribute("aria-label", open ? "タイトル操作を閉じる" : "タイトル操作を開く");
     toolbarToggleIcon.textContent = open ? "×" : "↗";
   }
   toolbarToggle.addEventListener("click", () => setToolbarOpen(!toolbarPanel.classList.contains("is-open")));
+  if (desktopQuery.addEventListener) desktopQuery.addEventListener("change", syncToolbarAria);
+  else if (desktopQuery.addListener) desktopQuery.addListener(syncToolbarAria);
+  syncToolbarAria();
+
+  // デスクトップ：フロートのまま折りたたみ（状態はブラウザに記憶）
+  function setToolbarCollapsed(collapsed, remember) {
+    toolbarPanel.classList.toggle("is-collapsed", collapsed);
+    toolbarCollapse.setAttribute("aria-expanded", String(!collapsed));
+    toolbarCollapse.textContent = collapsed ? "操作を開く ▼" : "折りたたむ ▲";
+    if (remember) {
+      try { localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0"); } catch (error) { /* 保存できなくても動作は継続 */ }
+    }
+  }
+  toolbarCollapse.addEventListener("click", () => {
+    setToolbarCollapsed(!toolbarPanel.classList.contains("is-collapsed"), true);
+  });
+  try { setToolbarCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1", false); } catch (error) { /* noop */ }
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") setToolbarOpen(false); });
   document.addEventListener("click", (event) => {
     if (!toolbarPanel.classList.contains("is-open")) return;
@@ -305,11 +364,13 @@
   function str(value) { return typeof value === "string" ? value : (value == null ? "" : String(value)); }
 
   function newCharacter(data) { return { id: uid("char"), open: true, data: { ...(data || {}) } }; }
-  function newTitle(data, characters) {
+  function newStart(data) { return { id: uid("start"), data: { ...(data || {}) } }; }
+  function newTitle(data, characters, starts) {
     return {
       id: uid("title"), createdAt: nowISO(), updatedAt: nowISO(),
       data: { ...(data || {}) },
-      characters: characters && characters.length ? characters : [newCharacter()]
+      characters: characters && characters.length ? characters : [newCharacter()],
+      starts: starts && starts.length ? starts.slice(0, MAX_STARTS) : [newStart()]
     };
   }
 
@@ -358,6 +419,12 @@
     return data;
   }
 
+  function readStartEl(element) {
+    const data = {};
+    element.querySelectorAll("[data-sfield]").forEach((field) => { data[field.dataset.sfield] = field.value; });
+    return data;
+  }
+
   // 画面の入力内容を現在のタイトルへ反映
   function collectActive() {
     const item = currentTitle();
@@ -368,6 +435,11 @@
       if (!element) return;
       character.data = readCharacterEl(element);
       character.open = element.open;
+    });
+    item.starts.forEach((start) => {
+      const element = startList.querySelector('[data-start-id="' + start.id + '"]');
+      if (!element) return;
+      start.data = readStartEl(element);
     });
     item.updatedAt = nowISO();
   }
@@ -402,6 +474,28 @@
     requestAnimationFrame(() => { rendering = false; });
   }
 
+  /* ---------- 開始設定描画 ---------- */
+  function renderStarts() {
+    const item = currentTitle();
+    startList.innerHTML = "";
+    const starts = item ? item.starts : [];
+    starts.forEach((start, index) => {
+      const fragment = startTemplate.content.cloneNode(true);
+      const element = fragment.querySelector(".start-item");
+      element.dataset.startId = start.id;
+      element.querySelectorAll("[data-sfield]").forEach((field) => {
+        field.value = str(start.data[field.dataset.sfield]);
+      });
+      element.querySelector('[data-role="start-badge"]').textContent = String(index + 1);
+      element.querySelector('[data-role="start-delete"]').disabled = starts.length <= 1;
+      startList.appendChild(fragment);
+    });
+    startsCount.textContent = starts.length + " / " + MAX_STARTS;
+    const full = starts.length >= MAX_STARTS;
+    addStartButton.disabled = full;
+    addStartButton.textContent = full ? "開始設定は最大" + MAX_STARTS + "個までです" : "＋ 開始設定を追加";
+  }
+
   /* ---------- 保存 ---------- */
   function refreshSelector() {
     titleSelect.innerHTML = "";
@@ -412,6 +506,8 @@
       titleSelect.appendChild(option);
     });
     if (activeId) titleSelect.value = activeId;
+    const active = currentTitle();
+    toolbarCurrent.textContent = active ? titleLabel(active) : "";
     titleCount.textContent = store.titles.length + " 件保存中";
   }
 
@@ -448,6 +544,7 @@
     activeId = id;
     writePlot(item.data);
     renderCharacters();
+    renderStarts();
     persistStore();
     setStatus("「" + titleLabel(item) + "」を編集中");
   }
@@ -489,7 +586,8 @@
       exportedAt: nowISO(),
       title: {
         plot: item.data,
-        characters: item.characters.map((character) => character.data)
+        characters: item.characters.map((character) => character.data),
+        starts: item.starts.map((start) => start.data)
       }
     };
     downloadFile(fileBaseName(item) + ".json", JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
@@ -526,6 +624,21 @@
       body.forEach((line, i) => { if (!(i === 0 && line === "")) lines.push(line); });
     });
     pushGroup(lines, avoidGroup, item.data, "# ");
+
+    // 開始設定（タイトルも内容も空のものは出力しない）
+    const startBlocks = [];
+    item.starts.forEach((start, index) => {
+      const label = str(start.data.label).trim();
+      const body = str(start.data.body);
+      if (!label && !body.trim()) return;
+      startBlocks.push("## 開始設定" + (index + 1) + (label ? "：" + label : ""));
+      if (body.trim()) startBlocks.push(body);
+    });
+    if (startBlocks.length) {
+      if (lines.length) lines.push("");
+      lines.push("# 開始設定");
+      startBlocks.forEach((line) => lines.push(line));
+    }
     return lines.join("\n");
   }
 
@@ -564,7 +677,11 @@
       const characters = parsed.title.characters
         .filter((entry) => entry && typeof entry === "object")
         .map((entry) => newCharacter(splitFlat(entry).chara));
-      return newTitle(plot, characters);
+      const starts = (Array.isArray(parsed.title.starts) ? parsed.title.starts : [])
+        .filter((entry) => entry && typeof entry === "object")
+        .slice(0, MAX_STARTS)
+        .map((entry) => newStart({ label: str(entry.label), body: str(entry.body) }));
+      return newTitle(plot, characters, starts);
     }
     // 旧形式：1キャラ分のフラットなデータ
     const flat = parsed && parsed.data ? parsed.data : parsed;
@@ -617,7 +734,8 @@
     if (!source) return;
     const copy = newTitle(
       { ...source.data },
-      source.characters.map((character) => newCharacter(character.data))
+      source.characters.map((character) => newCharacter(character.data)),
+      source.starts.map((start) => newStart(start.data))
     );
     if (str(copy.data.title).trim()) {
       copy.data.title = copy.data.title.trim() + "（コピー）";
@@ -653,8 +771,10 @@
     clearTimeout(saveTimer);
     item.data = {};
     item.characters = [newCharacter()];
+    item.starts = [newStart()];
     writePlot({});
     renderCharacters();
+    renderStarts();
     persistStore();
     window.scrollTo({ top: 0, behavior: "smooth" });
     showToast("現在のタイトルの入力を消去しました");
@@ -697,6 +817,41 @@
     showToast("キャラクター「" + name + "」を削除しました");
   });
 
+  /* ---------- イベント：開始設定 ---------- */
+  addStartButton.addEventListener("click", () => {
+    const item = currentTitle();
+    if (!item || item.starts.length >= MAX_STARTS) return;
+    collectActive();
+    const start = newStart();
+    item.starts.push(start);
+    renderStarts();
+    persistStore();
+    const element = startList.querySelector('[data-start-id="' + start.id + '"]');
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      const labelField = element.querySelector('[data-sfield="label"]');
+      if (labelField) labelField.focus({ preventScroll: true });
+    }
+    showToast("開始設定を追加しました");
+  });
+
+  startList.addEventListener("click", (event) => {
+    const button = event.target.closest('[data-role="start-delete"]');
+    if (!button) return;
+    const element = button.closest(".start-item");
+    const item = currentTitle();
+    if (!element || !item || item.starts.length <= 1) return;
+    collectActive();
+    const start = item.starts.find((entry) => entry.id === element.dataset.startId);
+    if (!start) return;
+    const label = str(start.data.label).trim() || "開始設定" + (item.starts.indexOf(start) + 1);
+    if (!window.confirm("「" + label + "」を削除しますか？\nこの操作は元に戻せません。")) return;
+    item.starts = item.starts.filter((entry) => entry.id !== start.id);
+    renderStarts();
+    persistStore();
+    showToast("「" + label + "」を削除しました");
+  });
+
   // 開閉状態も保存（toggle はバブリングしないのでキャプチャで受ける）
   characterList.addEventListener("toggle", scheduleSave, true);
 
@@ -706,7 +861,8 @@
     if (!field || !field.matches) return;
     const isPlot = field.matches("[data-field]");
     const isCharacter = field.matches("[data-cfield]");
-    if (!isPlot && !isCharacter) return;
+    const isStart = field.matches("[data-sfield]");
+    if (!isPlot && !isCharacter && !isStart) return;
 
     if (isCharacter && field.dataset.cfield === "name") {
       updatePreview(field.closest(".character-card"));
@@ -730,6 +886,10 @@
         id: character.id || uid("char"),
         open: character.open !== false,
         data: character.data && typeof character.data === "object" ? character.data : {}
+      })),
+      starts: (Array.isArray(item.starts) && item.starts.length ? item.starts.slice(0, MAX_STARTS) : [{}]).map((start) => ({
+        id: start.id || uid("start"),
+        data: start.data && typeof start.data === "object" ? start.data : {}
       }))
     }));
   }
@@ -774,6 +934,7 @@
     const active = currentTitle();
     writePlot(active.data);
     renderCharacters();
+    renderStarts();
     persistStore();
   }
 
