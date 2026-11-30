@@ -501,3 +501,120 @@ input:focus, textarea:focus {
   .character-body { padding: 10px; }
   .character-body .panel { padding: 16px 13px; }
 }
+
+
+/* ===== 開始設定：1つの大きなボックスに最大5個 ===== */
+.starts-count {
+  margin-left: auto;
+  padding: 4px 11px;
+  border-radius: 999px;
+  color: var(--color-primary-dark);
+  background: #edf2e6;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .04em;
+}
+.starts-list { display: grid; gap: 14px; }
+.start-item {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(14px, 2vw, 20px);
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+  background: #fcfcfa;
+}
+.start-item .field input,
+.start-item .field textarea,
+.start-item-head input { background: #fff; }
+.start-item-head { display: flex; align-items: center; gap: 10px; }
+.start-item-head input { flex: 1 1 auto; font-weight: 700; }
+.start-badge {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  color: #fff;
+  background: var(--color-primary);
+  font-size: 13px;
+  font-weight: 800;
+}
+.start-delete {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  color: #8b5c51;
+  background: var(--color-paper);
+  font-size: 12px;
+  font-weight: 700;
+}
+.start-delete:hover:not(:disabled) { background: #f7f8f4; }
+.start-delete:disabled { opacity: .35; cursor: not-allowed; }
+.add-start {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 14px;
+  border: 2px dashed #c9d6b8;
+  border-radius: 18px;
+  color: var(--color-primary-dark);
+  background: rgba(255, 255, 255, .6);
+  font-size: 14px;
+  font-weight: 800;
+  transition: background .15s ease, border-color .15s ease;
+}
+.add-start:hover:not(:disabled) { background: #fff; border-color: var(--color-primary); }
+.add-start:disabled { color: var(--color-muted); border-color: var(--color-line); cursor: not-allowed; }
+@media (max-width: 720px) {
+  .start-item { padding: 12px; }
+  .start-item-head { gap: 8px; }
+}
+
+/* ===== デスクトップ操作パネルの折りたたみ（フロートのまま） ===== */
+.toolbar-head { display: none; }
+@media (min-width: 721px) {
+  .toolbar-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  .toolbar-head-label {
+    flex: 0 0 auto;
+    color: var(--color-muted);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .04em;
+  }
+  .toolbar-head-current {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 800;
+  }
+  .toolbar-collapse { flex: 0 0 auto; min-height: 32px; padding: 5px 12px; }
+
+  .toolbar-panel.is-collapsed {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 12px auto;
+    padding: 6px 8px 6px 16px;
+    border-radius: 999px;
+    flex-wrap: nowrap;
+  }
+  .toolbar-panel.is-collapsed .toolbar-head { flex: 0 1 auto; }
+  .toolbar-panel.is-collapsed .toolbar-head-current { max-width: 240px; }
+  .toolbar-panel.is-collapsed .character-manager,
+  .toolbar-panel.is-collapsed .toolbar-status,
+  .toolbar-panel.is-collapsed .toolbar-actions { display: none; }
+}
+
+/* input の display 指定で hidden が効かなくなるのを防ぐ（JSON読み込み用の非表示ファイル入力） */
+[hidden] { display: none !important; }
